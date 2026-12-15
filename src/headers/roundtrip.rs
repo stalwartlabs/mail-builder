@@ -5,7 +5,7 @@
  */
 
 use crate::{
-    encoders::encode::EncodingType,
+    encoders::encode::{EncodingType, HeaderText},
     headers::{
         Header,
         address::{Address, EmailAddress, GroupedAddresses},
@@ -434,9 +434,9 @@ fn collapse(value: &str) -> String {
     value.split_ascii_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn is_encoded(value: &str) -> bool {
+fn is_encoded(value: &str, kind: HeaderText) -> bool {
     !matches!(
-        EncodingType::for_header(value.as_bytes()),
+        EncodingType::for_header(value.as_bytes(), kind),
         EncodingType::None
     )
 }
@@ -463,7 +463,7 @@ fn text_round_trips() {
         let message = parse_header(&header, "Subject");
         let parsed = message.subject().unwrap_or_default();
 
-        if is_encoded(&value) {
+        if is_encoded(&value, HeaderText::Unstructured) {
             assert_eq!(
                 parsed,
                 value,
@@ -578,7 +578,7 @@ fn addresses_round_trip() {
             );
             match name {
                 Some(name) if !name.trim().is_empty() => {
-                    let encoded = is_encoded(name);
+                    let encoded = is_encoded(name, HeaderText::Phrase);
                     assert_eq!(
                         parsed
                             .0
@@ -635,7 +635,7 @@ fn groups_round_trip() {
             String::from_utf8_lossy(&header)
         );
         if !name.trim().is_empty() {
-            let encoded = is_encoded(&name);
+            let encoded = is_encoded(&name, HeaderText::Phrase);
             assert_eq!(
                 groups[0]
                     .0

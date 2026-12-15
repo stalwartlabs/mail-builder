@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file. This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.0.2] - 2026-12-15
+
+### Fixed
+- Long plain ASCII unstructured headers such as `Subject` are folded between words instead of being written as `us-ascii` Q encoded-words; only a word longer than a line is still encoded.
+
 ## [2.0.1] - 2026-11-02
 
 ### Added

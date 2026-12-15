@@ -7,7 +7,7 @@
 use super::fold::{FoldWriter, zero_lane};
 use crate::{
     encoders::{
-        encode::EncodingType,
+        encode::{EncodingType, HeaderText},
         swar::{swar_del_or_above, swar_zero_lanes},
     },
     writer::Writer,
@@ -210,7 +210,7 @@ pub(crate) fn write_quoted_string<W: Writer>(
 /// value cannot be represented as US-ASCII.
 #[inline]
 pub(crate) fn write_phrase<W: Writer>(folder: &mut FoldWriter<'_, W>, name: &str, tail: &[u8]) {
-    match EncodingType::for_header(name.as_bytes()) {
+    match EncodingType::for_header(name.as_bytes(), HeaderText::Phrase) {
         EncodingType::Base64 => folder.write_b_words(name, tail),
         EncodingType::QuotedPrintable(is_ascii) => {
             folder.write_q_words::<true>(name, is_ascii, tail)

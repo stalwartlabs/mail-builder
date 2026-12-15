@@ -24,6 +24,11 @@ pub(crate) const fn swar_del_or_above(word: u64) -> u64 {
 }
 
 #[inline(always)]
+pub(crate) const fn swar_space_or_below(word: u64) -> u64 {
+    !(((word & SWAR_LOW7).wrapping_add(swar_splat(0x7F - b' '))) | word) & SWAR_SIGNS
+}
+
+#[inline(always)]
 pub(crate) const fn swar_lane(hits: u64) -> usize {
     (hits.trailing_zeros() / 8) as usize
 }

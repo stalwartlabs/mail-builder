@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0 OR MIT
  */
 
-use super::swar::{swar_del_or_above, swar_lane, swar_splat, swar_zero_lanes};
+use super::swar::{swar_del_or_above, swar_lane, swar_space_or_below, swar_splat, swar_zero_lanes};
 use crate::writer::Writer;
 use encodify::{
     base64::{self, MIME},
@@ -16,6 +16,12 @@ pub(crate) enum EncodingType {
     Base64,
     QuotedPrintable(bool),
     None,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum HeaderText {
+    Phrase,
+    Unstructured,
 }
 
 pub(crate) enum BodyEncoding {
@@ -111,10 +117,14 @@ impl Scan {
 impl EncodingType {
     /// Chooses how header text is written: as it is, or as "Q" or "B"
     /// encoded words, whichever is shorter.
-    pub(crate) fn for_header(text: &[u8]) -> Self {
+    pub(crate) fn for_header(text: &[u8], kind: HeaderText) -> Self {
         let has_high = Self::has_high(text);
         let needs_encoding = has_high
-            || text.len() > MAX_LINE_LEN
+            || (text.len() > MAX_LINE_LEN
+                && match kind {
+                    HeaderText::Phrase => true,
+                    HeaderText::Unstructured => Self::has_long_word(text),
+                })
             || matches!(text.last(), Some(b' ' | b'\t'))
             || Self::has_non_space_control(text);
         if !needs_encoding {
@@ -126,6 +136,35 @@ impl EncodingType {
             Some(_) => EncodingType::QuotedPrintable(!has_high),
             None => EncodingType::Base64,
         }
+    }
+
+    fn has_long_word(text: &[u8]) -> bool {
+        let (chunks, tail) = text.as_chunks::<8>();
+        let mut run = 0;
+        for chunk in chunks {
+            let breaks = swar_space_or_below(u64::from_le_bytes(*chunk));
+            if breaks == 0 {
+                run += 8;
+            } else {
+                if run + swar_lane(breaks) > MAX_LINE_LEN {
+                    return true;
+                }
+                run = breaks.leading_zeros() as usize / 8;
+            }
+            if run > MAX_LINE_LEN {
+                return true;
+            }
+        }
+        for &byte in tail {
+            if byte > b' ' {
+                run += 1;
+            } else if run > MAX_LINE_LEN {
+                return true;
+            } else {
+                run = 0;
+            }
+        }
+        run > MAX_LINE_LEN
     }
 
     fn has_high(text: &[u8]) -> bool {
@@ -280,6 +319,39 @@ fn write_crlf_normalized(input: &[u8], output: &mut impl Writer) {
 mod tests {
     use super::*;
     use crate::writer::IoWriter;
+
+    // The SWAR word scan agrees with a plain split on random text.
+    #[test]
+    fn has_long_word_matches_split() {
+        let mut state = 0x5eed_1234_abcd_00ffu64;
+        let mut text = Vec::new();
+        for _ in 0..20_000 {
+            text.clear();
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            let len = (state % 400) as usize;
+            let density = 1 + (state >> 32) % 120;
+            for _ in 0..len {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                text.push(match state % density {
+                    0 => b" \t\r\n"[(state >> 40) as usize % 4],
+                    _ => b'a' + (state >> 48) as u8 % 26,
+                });
+            }
+            let expected = text
+                .split(|&byte| matches!(byte, b' ' | b'\t' | b'\r' | b'\n'))
+                .any(|word| word.len() > MAX_LINE_LEN);
+            assert_eq!(
+                EncodingType::has_long_word(&text),
+                expected,
+                "{:?}",
+                String::from_utf8_lossy(&text)
+            );
+        }
+    }
 
     fn write_encoded_body(input: &[u8], output: &mut Vec<u8>, is_body: bool) {
         BodyEncoding::for_text(input, is_body).write(input, output);

@@ -191,5 +191,5 @@ at your option.
 
 ## Copyright
 
-Copyright (C) 2020, Stalwart Labs LLC
+Copyright (C) 2020, Stalwart Labs
 
